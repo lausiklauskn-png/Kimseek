@@ -194,6 +194,16 @@
         "In this browser there is NO identifier stored for this app yet.\n",
       "In diesem Browser liegt schon eine Kennung. Einspielen ERSETZT sie durch die aus der Datei.\nDie jetzige Kennung ist danach weg — andere Knoten kennen wieder die alte.":
         "There is already an identifier in this browser. Playing a backup in REPLACES it with the one from the file.\nThe present identifier is gone afterwards — other nodes will know the old one again.",
+      "Gesperrt: ":
+        "Locked: ",
+      "von dieser App abgeschaltet":
+        "switched off by this app",
+      "keine Maske geladen (Modul 25)":
+        "no mask loaded (module 25)",
+      "keine Namensliste für die Maske":
+        "no list of names for the mask",
+      "Match-Modul ohne Maske":
+        "match module without a mask",
       "KI bewertet die Antworten (eigener Schlüssel)":
         "An AI judges the answers (your own key)",
       " ⚠ unbestätigt (nicht unterschrieben)":
@@ -468,8 +478,8 @@
         "completes it — or step 2 in the seal, “Create spore”.",
       "— Bedeutungs-Suche: sein Knoten hat in SEINEM Buch nach deinem Sinn gesucht.":
         "— Search by meaning: its node searched ITS own book for your sense.",
-      "— Beurteilt nach Bedeutung (✓ = passt). Nur die Titel gingen an den KI-Anbieter; dein Schlüssel blieb im Browser.":
-        "— Judged by meaning (✓ = fits). Only the titles went to the AI provider; your key stayed in the browser.",
+      "— Beurteilt nach Bedeutung (✓ = passt). Frage und Titel gingen verdeckt an den KI-Anbieter; dein Schlüssel blieb im Browser.":
+        "— Judged by meaning (✓ = fits). The question and the titles went to the AI provider in masked form; your key stayed in the browser.",
       "„Spore erzeugen“. Danach lässt sie sich sichern.":
         "“Create spore”. After that it can be backed up.",
       "• Alt-Topf „sbkim“ gelöscht: ":
@@ -1109,7 +1119,7 @@
   // Schlüssel / bei Fehler bleibt die rohe Cosinus-Reihenfolge. Der
   // 0.80-Andock-Riegel (Modul 05) ist davon UNBERÜHRT — reine Anzeige.
   var kiOn = false, kiProvider = "", kiKey = "";
-  var kiToggleEl = null, kiProvSelEl = null, kiKeyEl = null, kiKeyLinkEl = null;
+  var kiToggleEl = null, kiSperrEl = null, kiProvSelEl = null, kiKeyEl = null, kiKeyLinkEl = null;
   var kiSaveBtnEl = null, kiUnlockBtnEl = null;   // 🔒 im Tresor merken / 🔓 entsperren (Modul 20)
   // Anbieter → Seite, auf der man seinen EIGENEN Schlüssel holt. Fremdnutzer-
   // Hilfe (Klaus 2026-07-11): wählt jemand den KI-Richter und hat noch keinen
@@ -2995,7 +3005,7 @@
     // Schlüssel läuft alles gratis weiter (roher Cosinus); mit Schlüssel
     // beurteilt der KI-Richter nach BEDEUTUNG. Klar benannt, was passiert:
     // kostet (eigener Schlüssel), Schlüssel bleibt NUR im Browser, und die
-    // Antwort-TITEL gehen an den gewählten KI-Anbieter (Daten-Abfluss benannt).
+    // Frage und Antwort-TITEL gehen verdeckt an den gewählten KI-Anbieter (Bau 04.K).
     var kiRow = el("div", "margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center");
     kiToggleEl = el("button", bsGhost + ";font-size:.72rem;padding:4px 9px", T("🧠 KI-Richter: aus"));
     kiToggleEl.type = "button";
@@ -3036,6 +3046,8 @@
     kiUnlockBtnEl.title = T("Gemerkten Schlüssel holen");
     kiUnlockBtnEl.style.display = "none";
     kiRow.appendChild(kiToggleEl);
+    kiSperrEl = el("span", "display:none;font-size:.68rem;color:#9aa7b6");
+    kiRow.appendChild(kiSperrEl);
     kiRow.appendChild(kiProvSelEl);
     kiRow.appendChild(kiKeyEl);
     kiRow.appendChild(kiKeyLinkEl);
@@ -3045,6 +3057,7 @@
     kiUnlockBtnEl.addEventListener("click", function () { onKiUnlockVault(); });
     panelEl.appendChild(kiRow);
     kiToggleEl.addEventListener("click", function () { onToggleKiRichter(); });
+    updateKiSperre();
     kiProvSelEl.addEventListener("change", function () { kiProvider = kiProvSelEl.value; updateKiKeyLink(); updateKiVaultButtons(); renderAnswer(); });
     kiKeyEl.addEventListener("input", function () { kiKey = kiKeyEl.value; updateKiKeyLink(); updateKiVaultButtons(); });
 
@@ -3551,8 +3564,48 @@
     if (url) kiKeyLinkEl.href = url;
   }
 
+  // Bau 04.K: null = der Richter darf laufen. Fail-closed: ein Modul 04 ohne
+  // Sperr-Abfrage verdeckt nichts und bleibt darum gesperrt.
+  function kiSperre() {
+    if (global.SAGE_KI_RICHTER_AUS === true) return "von dieser App abgeschaltet";
+    var m = matchMod();
+    if (!m) return null;   // ohne Modul 04 wird ohnehin nichts gesendet
+    if (typeof m.kiRichterSperre !== "function") return "Match-Modul ohne Maske";
+    return m.kiRichterSperre();
+  }
+
+  function kiSperrText(grund) {
+    if (grund === "von dieser App abgeschaltet") return T("von dieser App abgeschaltet");
+    if (grund === "keine Maske geladen (Modul 25)") return T("keine Maske geladen (Modul 25)");
+    if (grund === "keine Namensliste für die Maske") return T("keine Namensliste für die Maske");
+    if (grund === "Match-Modul ohne Maske") return T("Match-Modul ohne Maske");
+    return grund;
+  }
+
+  // Schalter ausgrauen, mit kurzem Grund. Er bleibt antippbar, damit der Grund
+  // gezeigt und neu geprüft werden kann (die Namensliste kann später kommen).
+  function updateKiSperre() {
+    var grund = kiSperre();
+    if (grund && kiOn) setKiOn(false);
+    if (!kiToggleEl) return grund;
+    kiToggleEl.setAttribute("aria-disabled", grund ? "true" : "false");
+    kiToggleEl.style.opacity = grund ? "0.45" : "1";
+    kiToggleEl.title = grund ? T("Gesperrt: ") + kiSperrText(grund) : T("KI bewertet die Antworten (eigener Schlüssel)");
+    if (kiSperrEl) {
+      kiSperrEl.textContent = grund ? T("Gesperrt: ") + kiSperrText(grund) : "";
+      kiSperrEl.style.display = grund ? "" : "none";
+    }
+    return grund;
+  }
+
   function onToggleKiRichter() {
-    kiOn = !kiOn;
+    if (!kiOn && updateKiSperre()) return;
+    setKiOn(!kiOn);
+    renderAnswer();   // vorhandene Antwort sofort neu beurteilen/zurückstufen
+  }
+
+  function setKiOn(an) {
+    kiOn = an;
     if (kiOn) populateKiProviders();
     var show = kiOn ? "" : "none";
     if (kiProvSelEl) kiProvSelEl.style.display = show;
@@ -3560,7 +3613,6 @@
     if (kiToggleEl) kiToggleEl.textContent = T("🧠 KI-Richter: ") + (kiOn ? T("an") : T("aus"));
     updateKiKeyLink();
     updateKiVaultButtons();
-    renderAnswer();   // vorhandene Antwort sofort neu beurteilen/zurückstufen
   }
 
   // Zeigt die letzte Antwort an. Default: rohe Cosinus-Reihenfolge (gratis).
@@ -3585,6 +3637,7 @@
       return lines.join("\n");
     }
     var m = matchMod();
+    if (kiOn) updateKiSperre();   // Sperre kann seit dem Einschalten dazugekommen sein
     if (!(kiOn && kiKey && kiKey.length && m)) {
       outEl.textContent = cosineLines();
       return;
@@ -3630,7 +3683,7 @@
           lines.push("  " + (i + 1) + "." + mark + " " + (r.label != null ? r.label : "?") + sc);
           if (r.begruendung) lines.push("      – " + r.begruendung);
         });
-        lines.push(T("— Beurteilt nach Bedeutung (✓ = passt). Nur die Titel gingen an den KI-Anbieter; dein Schlüssel blieb im Browser."));
+        lines.push(T("— Beurteilt nach Bedeutung (✓ = passt). Frage und Titel gingen verdeckt an den KI-Anbieter; dein Schlüssel blieb im Browser."));
         outEl.textContent = lines.join("\n");
       })
       .catch(function (e) {
@@ -3863,6 +3916,7 @@
   }
 
   function show() {
+    updateKiSperre();
     /* Panel und Blase teilen sich EINE gemerkte Position — aber das Panel ist
      * rund 420 px breit und die Blase knapp 90. Eine Stelle, an der die Blase
      * gut sitzt, schiebt das Panel zu drei Vierteln aus dem Bild. Genau so

@@ -2205,7 +2205,18 @@
       return Promise.resolve(false);
     }
     var context = aiContextEl ? aiContextEl.value : "";
-    var req = buildClaudeRequest(buildAiPrompt(query, context), optApiKey);
+    // Bau 04.K: Frage und Kontext gehen nur verdeckt hinaus, sonst gar nicht.
+    var maske;
+    try {
+      var sm = global.SbkimMatch;
+      if (global.SAGE_KI_RICHTER_AUS === true) throw new Error("von dieser App abgeschaltet");
+      if (!sm || typeof sm.kiMaske !== "function") throw new Error("keine Maske geladen (Modul 04/25)");
+      maske = sm.kiMaske([query, typeof context === "string" ? context : ""]);
+    } catch (e) {
+      setHint("KI-Aufruf gesperrt: " + ((e && e.message) || e) + " — nichts gesendet. Nutze den Kopier-Weg (🤖 Prompt → KI).");
+      return Promise.resolve(false);
+    }
+    var req = buildClaudeRequest(buildAiPrompt(maske.texte[0], maske.texte[1]), optApiKey);
     setHint("Frage Claude (mit Web-Suche) … (kann etwas dauern)");
     showProgress();
     return Promise.resolve(global.fetch(req.url, { method: "POST", headers: req.headers, body: req.body }))
@@ -2214,7 +2225,7 @@
         return resp.json();
       })
       .then(function (data) {
-        var text = extractClaudeText(data);
+        var text = maske.zurueck(extractClaudeText(data));
         var entries = parseAiAnswer(text);
         if (!entries.length) {
           // Diagnose sichtbar machen: Rohantwort ins Einfüge-Feld (prose?

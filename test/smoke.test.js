@@ -29,7 +29,8 @@ const EXPECTED_SHA256 = {
   "01_storage.js": "5a5a4bf64dfcc107da7ed70fb755d7db5cce7d80e963b3e2fbc2004537747820",
   "02_spore.js": "0cbf0664e2a79f1301c03e52f7ac0030d4b2961f03b97b38e8634827a52353c5",
   "03_embedding.js": "2e31baa09a2959c95efff8eecd224e8343e75695b4b293aa35209d8f96d1f3b5",
-  "04_match.js": "721eecc3c0d6ea4c259259e6071215ec1cd16f1c43c87b42ce9e72e9a0b5e41c",
+  "25_pseudonym.js": "8c3092babee80b8fce2c6607cc4c8ced4bbef4addf31a5f0f3de6ba5c92c2ad7",   // Maske vor dem KI-Richter (Sage Bau 04.K)
+  "04_match.js": "dd1d99af3f0e50327e8a102cefe6266bbdcf53c02251d5d1eccd5f294f0a9927",
   "05_anastomose.js": "255ac79aeb3b0203e92f0cebd0a905e47c488b43efe18f41332a7d35520bbf23",
   "05b_nostr_relay.js": "37eee5b196b3efad57131edd1cc3c0ee23acb97b5ca40740d6a0771db4b4a421",
   "07_apoptose.js": "0acdd6ab2d95e131fa6953061cc0e95a2396e05fff091a7dc690b2668a4c035a",
@@ -38,9 +39,9 @@ const EXPECTED_SHA256 = {
   "20_schluessel_safe.js": "e7e25c9070e93f8267171d2b626109cfd90cb481c2781242f5f7dfc203f031f3",
   "17_floating_widget.js": "e4ee076c1295910d0e83470ebda327e7419f29bc06f6718148369c8369e1a5ce",
   "21_spracheingabe.js": "020ca26ff52f2ed726f6344bd3ac55eb52e3472a7f97bdd41bdd0d54132777ba",
-  "22_such_widget.js": "ef4d5eb707ebc12a2a53e060fbb0367df5103ee12b76195b207e6c6b7f2fe8de",
+  "22_such_widget.js": "85a6fa8d6fbe600220b00fd00349fc7b7dd691477cfe2dfa0eb5e7f96a920d95",
   "23_rendezvous.js": "5aa8262638eeaf70f5e5563592a730f240a95ed80daf41a4df5d7d51824afb74",
-  "23_rendezvous_ui.js": "66b2c6b95d27e35cb3b9697a5edc3250dfb50eb960375f9a68ab696ab05b82d2",
+  "23_rendezvous_ui.js": "336dc99e140d29f03c82a732f153181625c22f18a94978d7c654f79d4f92ce69",
   "24_ocr_eingabe.js": "f638f1cf4aaaa22e91186249f91cb1d4ac630f44a374a3de08192ea144948faa",
   "pruefer-mail.js": "cdf3ca7881bfa68763a2c0be7436d35a65bea4dbd03f606e02eaec5c613632d7",   // Prüfliste vor dem KI-Richter, byte-1:1 aus dem Auslieferungsprüfer
   "noble-secp256k1.js": "8f3879ca422c4fdfe7ca0361688636fa7cc550a59bd94d512ed6ec79aa3d55d1",

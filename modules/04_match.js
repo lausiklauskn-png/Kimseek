@@ -630,6 +630,9 @@
     // 3. Prompt bauen.
     var prompt = buildLlmPrompt(matchResult);
 
+    // Bau 04.K: der App-Schalter gilt auch für Stufe B.
+    if (richterAbgeschaltet()) return failSoft("KI-Richter von dieser App abgeschaltet");
+
     // 4. fetch() an Anthropic-API. AbortError NICHT abfangen, alle
     //    anderen Fehler fail-soft.
     var fetchOptions = {
@@ -1790,6 +1793,97 @@
     return { result: out, reason: null };
   }
 
+  // ---- Bau 04.K: Maske vor dem Senden ----
+  //
+  // Frage und Kandidaten-Texte gehen nur verdeckt an den KI-Anbieter. „Maske
+  // bereit" heißt: Modul 25 ist geladen UND die Host-App liefert eine
+  // Namensliste (window.SAGE_KI_MASKE_NAMEN: Array oder Funktion, die eines
+  // liefert). Ohne Liste erkennt Modul 25 keine Namen — dann wird nichts
+  // gesendet. window.SAGE_KI_RICHTER_AUS = true schaltet den Richter ab.
+  var MASKE_FUELLWOERTER = ["von", "van", "vom", "der", "den", "die", "das", "und", "zur", "zum", "del"];
+
+  function richterAbgeschaltet() {
+    var g = (typeof window !== "undefined") ? window : globalThis;
+    return g.SAGE_KI_RICHTER_AUS === true;
+  }
+
+  // Jeder Name ganz, jedes Wort daraus (ab 3 Zeichen) und je die Genitiv-Form.
+  function maskenNamen() {
+    var g = (typeof window !== "undefined") ? window : globalThis;
+    var roh;
+    try {
+      roh = g.SAGE_KI_MASKE_NAMEN;
+      if (typeof roh === "function") roh = roh();
+    } catch (e) { return []; }
+    if (!Array.isArray(roh)) return [];
+    var gesehen = Object.create(null), namen = [];
+    function nimm(w) {
+      var k = w.toLowerCase();
+      if (!gesehen[k]) { gesehen[k] = true; namen.push(w); }
+    }
+    roh.forEach(function (n) {
+      if (typeof n !== "string" || !n.trim()) return;
+      var ganz = n.normalize("NFC").trim();
+      nimm(ganz);
+      ganz.split(/[\s,;]+/).forEach(function (w) {
+        if (w.length >= 3 && MASKE_FUELLWOERTER.indexOf(w.toLowerCase()) === -1) nimm(w);
+      });
+    });
+    return namen;
+  }
+
+  // null = frei; sonst der Grund, warum nichts an die KI geht.
+  function kiRichterSperre() {
+    if (richterAbgeschaltet()) return "von dieser App abgeschaltet";
+    var g = (typeof window !== "undefined") ? window : globalThis;
+    var p = g.SbkimPseudonym;
+    if (!p || typeof p.pseudonymize !== "function" || typeof p.rehydrate !== "function") {
+      return "keine Maske geladen (Modul 25)";
+    }
+    if (!maskenNamen().length) return "keine Namensliste für die Maske";
+    return null;
+  }
+
+  // Verdeckt alle Texte mit EINER gemeinsamen Zuordnung. Wirft, wenn danach
+  // noch ein Name aus der Liste dasteht (z. B. in einem zusammengesetzten Wort).
+  function maskiere(texte) {
+    var g = (typeof window !== "undefined") ? window : globalThis;
+    var p = g.SbkimPseudonym;
+    var namen = maskenNamen();
+    if (!namen.length) throw new Error("keine Namensliste");
+    var values = namen.concat(namen.map(function (n) { return n + "s"; }));
+    var nfc = texte.map(function (t) { return t.normalize("NFC"); });
+    if (typeof p.suggestNames === "function") {
+      nfc.forEach(function (t) {
+        p.suggestNames(t).forEach(function (v) { values.push(v.name); });
+      });
+    }
+    var map = {};
+    var aus = nfc.map(function (t) {
+      var r = p.pseudonymize(t, { values: values, map: map });
+      map = r.map;
+      return r.text;
+    });
+    var klein = aus.map(function (t) {
+      return t.replace(/⟦[A-Z][A-Z0-9_]*-\d+⟧/g, " ").toLowerCase();
+    });
+    var rest = namen.concat(Object.keys(map).map(function (k) { return map[k]; }));
+    rest.forEach(function (n) {
+      var k = n.toLowerCase();
+      if (klein.some(function (t) { return t.indexOf(k) !== -1; })) {
+        throw new Error("ein Name ließ sich nicht sicher verdecken");
+      }
+    });
+    return { texte: aus, zurueck: function (t) { return p.rehydrate(t, map); } };
+  }
+
+  // Für Aufrufer mit eigenem KI-Aufruf (Modul 22, Pinnwand). Wirft, wenn gesperrt.
+  function kiMaske(texte) {
+    var grund = kiRichterSperre();
+    if (grund) throw new Error(grund);
+    return maskiere(texte);
+  }
+
   // hybridMatch — der Match-Zeit-LLM-Richter. Vorfilter-Kandidaten rein,
   // ein bezeugtes Urteil raus. Fail-soft auf allen Pfaden:
   //   - kein/leerer apiKey  → opt-in aus → available:false (Vorfilter gilt)
@@ -1868,6 +1962,12 @@
       return failSoft("Anbieter '" + providerId + "' ohne Endpoint (options.endpoint setzen) — Vorfilter-Ergebnis gilt");
     }
 
+    // Bau 04.K: ohne Maske kein Netz-Zugriff (auch nicht die Modell-Liste).
+    var sperre = kiRichterSperre();
+    if (sperre) {
+      return failSoft("KI-Richter gesperrt: " + sperre + " — nichts gesendet, Vorfilter-Ergebnis gilt");
+    }
+
     // 3b. Dynamische Modell-Auflösung (z.B. Gemini: Modellnamen ändern sich ->
     //     HTTP 404). Nur wenn der Anbieter einen resolveModel-Hook hat und der
     //     Aufrufer KEIN festes Modell vorgegeben hat. Fail-soft: bei Fehler bleibt
@@ -1928,8 +2028,21 @@
       };
     }
 
-    // 4. Prompt + Request bauen.
-    var prompt = buildJudgePrompt(queryText, queryLabel, zumRichter);
+    // 4. Verdecken, dann Prompt + Request bauen. `zumRichter` bleibt Klartext
+    //    für die Rückgabe; in den Prompt geht nur die verdeckte Kopie.
+    var maske, verdeckt;
+    try {
+      var klar = [queryText, queryLabel || ""];
+      zumRichter.forEach(function (c) { klar.push(c.label, c.text); });
+      maske = maskiere(klar);
+      verdeckt = zumRichter.map(function (c, i) {
+        return { label: maske.texte[2 + 2 * i], text: maske.texte[3 + 2 * i], cosine: c.cosine };
+      });
+    } catch (err) {
+      return failSoft("KI-Richter gesperrt: " + (err && err.message ? err.message : String(err)) +
+        " — nichts gesendet, Vorfilter-Ergebnis gilt");
+    }
+    var prompt = buildJudgePrompt(maske.texte[0], queryLabel ? maske.texte[1] : null, verdeckt);
     var req = provider.buildRequest({
       url: url, apiKey: apiKey, model: model, maxTokens: maxTokens, prompt: prompt,
     });
@@ -1979,6 +2092,8 @@
     if (schemaCheck.result === null) {
       return failSoft("Antwort entsprach nicht dem Schema: " + schemaCheck.reason);
     }
+    // Bau 04.K: Platzhalter in den Begründungen wieder in Klartext.
+    schemaCheck.result.forEach(function (v) { v.begruendung = maske.zurueck(v.begruendung); });
     // Bau 04.J: die Urteile der KI und die ausgeschlossenen wieder in die
     // Reihenfolge der Kandidaten (queryLocalJudged heftet index-gleich an).
     var alleUrteile = [], ki = 0;
@@ -2195,6 +2310,8 @@
     bm25Scores: bm25Scores,
     tokenizeBM25: tokenizeBM25,
     hybridMatch: hybridMatch,
+    kiRichterSperre: kiRichterSperre,
+    kiMaske: kiMaske,
     pickJudgeProvider: pickJudgeProvider,
     bidirectionalVerdict: bidirectionalVerdict,
     PROVIDER_MIN_MATCH: PROVIDER_MIN_MATCH,
