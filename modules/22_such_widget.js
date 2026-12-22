@@ -141,6 +141,7 @@
   var aiPasteEl = null;        // Einfüge-Feld für die KI-Antwort (JSON)
   var aiSortBtnEl = null;      // „Antwort sortieren"-Knopf
   var aiAutoBtnEl = null;      // „⚡ Automatisch"-Knopf (B2-Probe, Claude)
+  var aiAutoGrundEl = null;    // Grund, wenn er gesperrt ist (Bau 04.K)
   var aiProgressEl = null;     // Fortschrittsbalken während des Web-Such-Aufrufs
   var internetCheckboxEl = null; // Referenz auf die Internet-Bereichs-Checkbox
   var internetHintEl = null;   // Klartext-Hinweis am Internet-Bereich (Web ≠ Knotennetz)
@@ -1193,6 +1194,7 @@
     if (aiContextRowEl) aiContextRowEl.style.display = show ? "flex" : "none";
     if (aiPromptBtnEl) aiPromptBtnEl.style.display = show;
     if (aiAutoBtnEl) aiAutoBtnEl.style.display = show;
+    zeigeAutoSperre();
     if (aiPasteEl) aiPasteEl.style.display = show;
     if (aiSortBtnEl) aiSortBtnEl.style.display = show;
   }
@@ -1513,6 +1515,11 @@
       handleAutoClick();
     });
     panelEl.appendChild(aiAutoBtnEl);
+    aiAutoGrundEl = doc.createElement("div");
+    aiAutoGrundEl.className = "sbkim-sw-aiauto-grund";
+    aiAutoGrundEl.style.cssText = "display:none;font-size:11px;opacity:.75";
+    panelEl.appendChild(aiAutoGrundEl);
+    zeigeAutoSperre();
 
     // Fortschrittsbalken (über dem Einfüge-Feld) — läuft während Claude im Netz
     // sucht, füllt sich, wenn die Antwort da ist (Klaus 2026-06-21).
@@ -2205,7 +2212,18 @@
       return Promise.resolve(false);
     }
     var context = aiContextEl ? aiContextEl.value : "";
-    var req = buildClaudeRequest(buildAiPrompt(query, context), optApiKey);
+    // Bau 04.K: Frage und Kontext gehen nur verdeckt hinaus, sonst gar nicht.
+    var maske;
+    try {
+      var sm = global.SbkimMatch;
+      if (global.SAGE_KI_RICHTER_AUS === true) throw new Error("von dieser App abgeschaltet");
+      if (!sm || typeof sm.kiMaske !== "function") throw new Error("keine Maske geladen (Modul 04/25)");
+      maske = sm.kiMaske([query, typeof context === "string" ? context : ""]);
+    } catch (e) {
+      setHint("KI-Aufruf gesperrt: " + ((e && e.message) || e) + " — nichts gesendet. Nutze den Kopier-Weg (🤖 Prompt → KI).");
+      return Promise.resolve(false);
+    }
+    var req = buildClaudeRequest(buildAiPrompt(maske.texte[0], maske.texte[1]), optApiKey);
     setHint("Frage Claude (mit Web-Suche) … (kann etwas dauern)");
     showProgress();
     return Promise.resolve(global.fetch(req.url, { method: "POST", headers: req.headers, body: req.body }))
@@ -2214,7 +2232,7 @@
         return resp.json();
       })
       .then(function (data) {
-        var text = extractClaudeText(data);
+        var text = maske.zurueck(extractClaudeText(data));
         var entries = parseAiAnswer(text);
         if (!entries.length) {
           // Diagnose sichtbar machen: Rohantwort ins Einfüge-Feld (prose?
@@ -2252,7 +2270,28 @@
       });
   }
 
-  function handleAutoClick() { autoSearch((inputEl ? inputEl.value : queryValue) || ""); }
+  // Bau 04.K: null = der automatische Aufruf darf laufen.
+  function kiAutoSperre() {
+    if (global.SAGE_KI_RICHTER_AUS === true) return "von dieser App abgeschaltet";
+    var sm = global.SbkimMatch;
+    if (!sm || typeof sm.kiMaske !== "function") return "keine Maske geladen (Modul 04/25)";
+    return typeof sm.kiRichterSperre === "function" ? sm.kiRichterSperre() : null;
+  }
+  // Knopf ausgrauen, Grund darunter. Er bleibt antippbar und prüft dabei neu
+  // (die Namensliste kann später kommen). Der Kopier-Weg bleibt offen.
+  function zeigeAutoSperre() {
+    var grund = kiAutoSperre();
+    if (!aiAutoBtnEl) return grund;
+    aiAutoBtnEl.setAttribute("aria-disabled", grund ? "true" : "false");
+    aiAutoBtnEl.style.opacity = grund ? "0.45" : "";
+    if (aiAutoGrundEl) {
+      aiAutoGrundEl.textContent = grund ? "Gesperrt: " + grund : "";
+      aiAutoGrundEl.style.display = grund && aiAutoBtnEl.style.display !== "none" ? "" : "none";
+    }
+    return grund;
+  }
+
+  function handleAutoClick() { zeigeAutoSperre(); autoSearch((inputEl ? inputEl.value : queryValue) || ""); }
 
   // Eingefügte KI-Quellen → einbetten (Modul 03) → Korpus, damit die
   // Sortiermaschine sie semantisch ranken kann (wie App/Knoten/SearXNG).
